@@ -1,0 +1,232 @@
+Q1. Two incidents describe the same problem using different words. How would you identify their semantic similarity?
+Scenario
+Your knowledge base contains these two historical incidents:
+Incident A
+Database connection pool exhausted
+Payment requests are failing because the application cannot acquire database connections.
+Incident B
+Unable to obtain a connection from the DB pool
+Transactions are timing out because all available database connections are occupied.
+Problem: The words are different, but both incidents describe a similar underlying issue. A traditional keyword search may not recognize the relationship.
+1. How would you solve this?
+Use an embedding model to convert each incident description into a numerical vector that represents its semantic meaning.
+Implementation flow
+Incident A and Incident B
+Tokenization
+Convert text into model tokens
+Embedding model
+Generate numerical vector representations
+Vector A
+[0.21, 0.45, ...]
+Vector B
+[0.19, 0.43, ...]
+Similarity calculation
+Cosine similarity or another appropriate distance measure
+Retrieve semantically similar incidents
+2. What exactly happens inside an embedding model?
+Consider this sentence:
+Database connection pool exhausted
+The process is:
+1.	Tokenization: The text is divided into tokens understood by the model.
+2.	Token ID conversion: Tokens are mapped to numerical IDs.
+3.	Embedding generation: The embedding model processes the tokens and generates a vector representation.
+4.	Pooling or representation extraction: The model produces a fixed-dimensional representation for the text, according to its architecture.
+5.	Vector storage: The resulting vector is stored with the original incident ID and metadata.
+For example, a model might generate a 768-dimensional vector. This is illustrative; the actual dimension depends on the embedding model.
+3. How do we calculate similarity?
+One commonly used approach is cosine similarity.
+\[ \text{Cosine Similarity}(A,B)= \frac{A\cdot B}{\|A\|\|B\|} \]
+It measures the angle between two vectors.
+•	Closer direction means higher similarity.
+•	Different directions mean lower similarity.
+•	A score closer to 1 generally indicates greater similarity.
+The score is not a guaranteed probability that two incidents have the same root cause.
+4. Important architecture decisions
+Decision	Reason
+Use an embedding model	Capture semantic relationships
+Choose a suitable embedding dimension	Balance model quality and storage
+Store document IDs with vectors	Trace retrieved vectors to source documents
+Evaluate similarity thresholds	Avoid irrelevant matches
+Preserve metadata	Support filtering and traceability
+Version embedding models	Manage model upgrades and re-embedding
+Interview-ready verbal answer
+"I would use an embedding model to convert incident descriptions into numerical vector representations. Even when two incidents use different words, their vectors may be close in semantic space if they express similar meaning. I would store these vectors in a vector database and use similarity search, such as cosine similarity, to retrieve related incidents. I would validate retrieval quality using representative historical queries rather than relying only on similarity scores."
+
+Q2. You have a 200-page document. How would you decide the right chunking strategy, chunk size and overlap?
+Scenario: Your document contains architecture, troubleshooting steps, configuration examples and remediation procedures. Retrieving the entire document produces irrelevant context.
+Questions to explore:
+•	Why is chunking required before embedding?
+•	What happens if chunks are too small or too large?
+•	How do fixed-size, sentence-based, recursive and semantic chunking differ?
+•	How would you decide between character-based and token-based chunking?
+•	What is chunk overlap, and when is it useful?
+•	How do you preserve headings, tables, code blocks and document structure?
+•	How do you avoid splitting important information across chunks?
+•	How do you determine chunk size experimentally?
+•	How does chunking affect embedding quality, retrieval precision and recall?
+•	How do you prevent duplicate information from overlapping chunks?
+Core concepts: Chunk boundaries, token counting, recursive splitting, semantic splitting, overlap, context preservation, retrieval quality.
+Q3. Your document contains interdependent information spread across multiple sections. How would you prevent chunking from destroying the context?
+Scenario:
+A runbook has:
+•	Section 1: Symptoms of database connection exhaustion.
+•	Section 2: Configuration values.
+•	Section 3: Root cause.
+•	Section 4: Remediation steps.
+A query retrieves only Section 4, but the LLM does not receive the conditions under which that remediation is safe.
+Questions to explore:
+•	What is the difference between a chunk and a parent document?
+•	What is parent-child chunking?
+•	What is hierarchical chunking?
+•	When would you use small child chunks with larger parent chunks?
+•	How do you preserve section headings and document relationships?
+•	What is contextual chunking?
+•	How would you retrieve neighboring chunks?
+•	How do you handle tables, code snippets and structured documents?
+•	How do you avoid losing relationships between sections?
+•	What are the trade-offs between retrieving a chunk and retrieving its entire parent section?
+Core concepts: Parent-child retrieval, hierarchical chunking, contextual retrieval, neighboring chunks, document structure.
+Q4. You change the embedding model or chunking strategy. What happens to your existing vector database?
+Scenario: Your original system uses one embedding model and 500-token chunks. You decide to use a new model and 800-token chunks because retrieval quality is poor.
+Questions to explore:
+•	Can vectors generated by different embedding models be compared directly?
+•	Why do embedding dimensions and vector spaces matter?
+•	Do you need to regenerate all embeddings?
+•	How do you version embedding models and chunking configurations?
+•	How do you perform incremental re-embedding?
+•	How do you avoid downtime during index migration?
+•	How do you maintain consistency between old and new vectors?
+•	How would you validate the new embeddings before switching traffic?
+•	How do you handle document updates and deletions?
+•	How do you manage embedding generation cost for millions of chunks?
+Core concepts: Embedding compatibility, model versioning, re-embedding, vector index migration, incremental indexing, data consistency.
+Q5. Your RAG system retrieves irrelevant chunks even though the correct document exists. How would you identify whether the problem is with embeddings, chunking or retrieval?
+Scenario: The expected runbook is in the knowledge base, but retrieval returns unrelated content.
+Questions to explore:
+•	How would you isolate embedding quality from chunking quality?
+•	How would you identify whether the query and document use different terminology?
+•	How do chunk size and overlap affect precision and recall?
+•	How would you compare multiple embedding models?
+•	How would you create a retrieval evaluation dataset?
+•	How would you measure Recall@K and Precision@K?
+•	How would you determine whether metadata filtering is excluding relevant chunks?
+•	How would you distinguish an embedding problem from an ANN indexing problem?
+•	When would you use hybrid search or reranking?
+•	How would you perform a controlled experiment to find the root cause?
+Core concepts: Retrieval diagnostics, embedding evaluation, chunking evaluation, Recall@K, Precision@K, ANN recall, controlled experiments.
+Q2. Chunking strategy, chunk size and overlap
+Interview question	Why is the interviewer asking?	What you should reason about
+1. Why can't we embed the entire 200-page runbook as one vector?	Tests your understanding of embeddings and retrieval.	One vector represents broad content. It cannot provide focused retrieval for a specific troubleshooting question.
+2. How would you choose a chunking strategy for this runbook?	Tests whether you understand document structure.	Runbooks contain headings, paragraphs, tables, configurations and procedures. Consider recursive, fixed-size and semantic chunking.
+3. Why would you choose recursive chunking over fixed-size chunking?	Tests practical design decisions.	Recursive splitting respects headings and paragraphs before splitting smaller units.
+4. What chunk size would you initially select, and why?	Tests your ability to make engineering decisions.	Start with 500 tokens as an experiment. Compare 300, 500 and 800 tokens using retrieval evaluation.
+5. What happens if you choose 100 tokens instead of 500?	Tests your understanding of context preservation.	Symptoms, causes and diagnostic steps might be separated into different chunks.
+6. What happens if you choose 1,500 tokens?	Tests your understanding of retrieval precision.	Multiple topics may be included in one chunk, increasing irrelevant context.
+7. Why would you use token-based instead of character-based chunking?	Tests understanding of tokenization.	Embedding models have token limits. Character counts do not accurately represent token counts.
+8. What is chunk overlap? Would you use it here?	Tests boundary management.	Start with 50 tokens overlap for a 500-token chunk to preserve information across boundaries.
+9. Would you apply overlap across every section?	Tests whether you understand document structure.	Avoid unnecessary overlap at natural section boundaries.
+10. How would you preserve SQL queries, configuration blocks and tables?	Tests real-world ingestion knowledge.	Keep logical blocks intact, preserve table headers and associate explanations with configurations.
+11. How would you prevent the same information from appearing in multiple retrieved chunks?	Tests retrieval optimization.	Deduplicate using chunk IDs and content similarity, control overlap and merge adjacent chunks where appropriate.
+12. How would you prove that 500 tokens is better than 800 tokens?	Tests evaluation-driven engineering.	Use the same golden queries and compare Recall@5, Precision@5, latency, context completeness and answer groundedness.
+
+No.	Area	Scenario-based interview question	What you need to understand
+1	Embeddings	Two runbooks describe the same database connection issue using different terminology. How would you convert text into embeddings and retrieve semantically similar information?	Tokenization, Transformer, contextual embeddings, vector dimensions, cosine similarity, embedding model selection.
+2	Chunking	You have a 200-page technical runbook containing architecture, troubleshooting, configuration and remediation procedures. How would you decide chunking strategy, chunk size and overlap without losing context?	Recursive and semantic chunking, token-based splitting, overlap, parent-child chunking, document structure, precision and recall.
+3	Retrieval	The correct runbook exists, but your RAG system retrieves unrelated chunks for a database connection exhaustion query. How would you troubleshoot and improve retrieval?	Dense search, sparse search, BM25, hybrid search, metadata filtering, Recall@K, Precision@K.
+4	Reranking	Vector search retrieves 20 candidate chunks, but the most relevant remediation procedure is ranked 15th. How would you improve the ranking?	Bi-encoder, cross-encoder, reranking, top-K selection, MRR, NDCG and latency trade-offs.
+5	Vector Database and Indexing	Your knowledge base grows to millions of chunks and vector search becomes slow. How would you design and optimize the vector database?	Vector storage, ANN, HNSW, IVF, metadata indexes, exact vs approximate search, recall vs latency.
+6	RAG Evaluation and Reliability	Your RAG system retrieves documents and generates answers, but the RCA agent sometimes provides unsupported remediation recommendations. How would you evaluate and improve the complete RAG pipeline?	Golden datasets, retrieval evaluation, groundedness, faithfulness, answer correctness, citation quality and production monitoring.
+
+==
+
+
+
+2. Indexing and search optimization
+Scenario: Retrieval latency increases from 200 ms to 3 seconds as your knowledge base grows to millions of chunks.
+Solution
+I would first identify which part of the retrieval process is slow.
+Component	What to measure
+Query embedding	Embedding generation latency
+Vector search	ANN search latency
+Metadata filtering	Filter execution latency
+Reranking	Candidate ranking latency
+Database	CPU, memory, disk I/O, connection utilization
+End-to-end	P50, P95 and P99 latency
+I would then optimize the vector index.
+Exact search vs ANN
+Aspect	Exact nearest-neighbour	Approximate nearest-neighbour
+Search	Compares against all vectors	Uses an index to search likely candidates
+Accuracy	Exact nearest results	May miss some nearest results
+Performance	Becomes expensive at scale	Usually faster at scale
+Use case	Small datasets and benchmarking	Millions of vectors
+
+
+3. Metadata filtering and multi-tenancy
+Scenario: Your payment-service investigation retrieves runbooks belonging to other services and environments. How would you prevent this?
+Problem
+Your vector database contains:
+Chunk	Service	Environment	Document
+C1	payment-service	Production	DB connection runbook
+C2	customer-service	Production	DB connection runbook
+C3	payment-service	Staging	DB connection runbook
+C4	payment-service	Production	CPU troubleshooting
+The investigation is for:
+•	Service: payment-service
+•	Environment: production
+•	Issue: Database connection exhaustion
+A semantic search might retrieve C2 or C3 because their content is similar. We need to restrict the search to the correct operational context.
+Solution
+I would implement metadata-based filtering alongside vector similarity search.
+
+Dimension 5 – Agent Architecture and Design Patterns: Complete Revision Table
+1. Agent vs LLM application
+Scenario: Your existing RCA application uses an LLM to summarize logs. Leadership wants to make it agentic. How would you decide whether an agent architecture is required?
+A. Understand the difference
+Traditional LLM application	Agentic application
+Receives input and generates output	Receives a goal and works towards it
+Usually follows a predefined flow	Can choose actions based on observations
+LLM generates a response	LLM can reason, select tools and interpret results
+Limited interaction with external systems	Can interact with external systems through tools
+Typically one or a few model calls	May perform multiple reasoning and action cycles
+B. What makes something an agent?
+An agent generally contains these components:
+Component	Responsibility
+LLM	Reasoning and decision-making
+Instructions	Defines role, objective and constraints
+Tools	Allows interaction with external systems
+State	Maintains current task and investigation context
+Memory	Makes relevant previous information available
+Control loop	Uses observations to decide the next action
+Output contract	Returns a structured result
+The important concept is the reasoning-action-observation loop:
+1.	Reason about the current information.
+2.	Decide whether additional information is needed.
+3.	Select and invoke an appropriate tool.
+4.	Observe the returned result.
+5.	Decide whether to continue or produce a conclusion.
+
+C. My recommended design
+For AgentOps, I would begin with specialized agents only where the responsibilities are genuinely distinct.
+For example:
+•	Log Analysis Agent: identifies error patterns and relevant log evidence.
+•	Trace Analysis Agent: identifies failed spans, latency and service dependencies.
+•	Metric Analysis Agent: identifies abnormal metric behaviour.
+•	RCA Agent: correlates the findings and identifies probable causes.
+•	Recommendation Agent: proposes remediation based on RCA and operational knowledge.
+The coordinator is responsible for coordinating these agents, not performing all their specialist analysis.
+Important: More agents do not automatically mean better results. Multi-agent systems introduce communication, latency, cost and failure complexity.
+Interview-ready answer:
+I would choose the architecture based on task complexity and separation of responsibilities. For simple investigations, I would start with one agent. For AgentOps, log, trace and metric analysis have distinct responsibilities and can run independently, so I would use specialized agents and a separate RCA agent to consolidate their findings. This improves separation of concerns and independent evaluation, while I would control the additional orchestration and token costs.
+
+==
+
+D. Should RCA continue?
+It depends on the business requirement.
+For example:
+•	If trace analysis is optional, RCA can proceed with logs and metrics while recording the missing evidence.
+•	If trace analysis is mandatory for a particular incident type, RCA should remain incomplete or request further investigation.
+•	If there is insufficient evidence, the system should return inconclusive, not invent a root cause.
+Interview-ready answer:
+I would isolate failures at the individual agent level. A timeout in one agent should not discard findings from other successful agents. I would preserve completed results, classify the failure, apply bounded retries and continue with partial evidence where the business rules permit it. The RCA output would clearly identify missing evidence and reduce confidence accordingly. Critical investigations would remain incomplete until mandatory evidence is available.
+
+

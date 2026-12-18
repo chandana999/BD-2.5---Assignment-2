@@ -1,0 +1,315 @@
+Project 2: Enterprise AgentOps – Agentic RCA and Mitigation Platform
+Architecture interview – Level: Senior / Lead / Architect
+Business scenario
+A large enterprise operates hundreds of applications across multiple environments, Kubernetes clusters, databases and cloud platforms.
+Its operations teams use multiple tools:
+•	Dynatrace / New Relic – alerts, metrics and application performance.
+•	OpenTelemetry – traces, spans and service context.
+•	ELK / Splunk – application and infrastructure logs.
+•	Kubernetes – pod, node, deployment and cluster information.
+•	ServiceNow – incident management and change records.
+•	Confluence / SharePoint – runbooks, architecture documents and operational knowledge.
+•	PostgreSQL – incident history, investigation state and execution records.
+The company wants an AI-powered AgentOps platform that can:
+•	Investigate production incidents automatically.
+•	Correlate logs, metrics, traces and deployment events.
+•	Identify probable root causes using LLM-based reasoning.
+•	Retrieve relevant historical incidents and runbooks.
+•	Recommend mitigation steps.
+•	Execute approved remediation actions through controlled tools.
+•	Learn from investigation and resolution outcomes.
+•	Provide evidence-backed RCA reports.
+Example user questions:
+•	Why is the payment service experiencing high latency?
+•	What caused this application to restart repeatedly?
+•	Is the database or an upstream service responsible for this failure?
+•	Did the latest deployment introduce a regression?
+•	Find similar incidents and explain how they were resolved.
+•	Recommend mitigation steps for this incident.
+•	Can you execute the rollback after approval?
+
+Business constraints
+These are illustrative interview assumptions, not existing production measurements.
+Requirement	Target
+Applications monitored	500+
+Services	5,000+
+Daily telemetry events	100 million
+Concurrent investigations	100
+Incoming incidents	Continuous
+Investigation latency	P95 under 60 seconds
+Initial recommendation	Under 30 seconds
+RCA accuracy	High, evidence-backed
+Availability	99.9%
+Remediation	Human approval for sensitive actions
+Deployment	Enterprise cloud / Kubernetes
+Auditability	Complete investigation and action history
+
+Dimension 1: Telemetry ingestion and data processing
+Question 01
+How would you design a scalable telemetry ingestion architecture for an AgentOps platform processing 100 million events per day?
+Scenario:
+Your enterprise receives:
+•	Alerts from Dynatrace and New Relic.
+•	Logs from ELK and Splunk.
+•	Distributed traces from OpenTelemetry.
+•	Kubernetes events.
+•	Deployment and configuration changes.
+•	ServiceNow incident updates.
+These sources have different formats, schemas, delivery guarantees and event frequencies.
+Answer these subquestions:
+1.	How would you integrate multiple telemetry sources?
+2.	Would you use push-based ingestion, pull-based ingestion or both?
+3.	How would you normalize different telemetry formats?
+4.	How would you correlate logs, metrics, traces and incidents?
+5.	What is the difference between event time and processing time?
+6.	How would you handle out-of-order and late-arriving events?
+7.	How would you handle duplicate events and ensure idempotency?
+8.	How would you process large telemetry payloads without exhausting memory?
+9.	Would you introduce a message queue or event streaming platform?
+10.	How would you monitor ingestion lag, throughput and failures?
+Architect-level challenge: Design an ingestion architecture that handles continuous telemetry without losing events or creating duplicate investigations.
+
+Dimension 2: Context engineering and data preparation
+Question 02
+How would you transform raw telemetry into a structured investigation context that an LLM can reason over?
+Scenario:
+An incident contains:
+•	10,000 log entries.
+•	500 trace spans.
+•	20 metric time series.
+•	5 deployment events.
+•	Multiple service dependencies.
+Passing all this raw information directly to an LLM is expensive and ineffective.
+Answer:
+1.	What is context engineering, and how is it different from prompt engineering?
+2.	How would you filter and aggregate raw telemetry?
+3.	How would you identify relevant logs and spans?
+4.	How would you preserve trace and span relationships?
+5.	How would you construct an investigation context object?
+6.	How would you handle missing or incomplete telemetry?
+7.	How would you correlate telemetry across services?
+8.	How would you manage context size and token limits?
+9.	How would you distinguish observed facts from inferred conclusions?
+10.	How would you experimentally validate the quality of the constructed context?
+Architect-level challenge: Design a context preparation pipeline that reduces millions of telemetry records into a compact, evidence-rich representation without losing important causal information.
+
+Dimension 3: LLM architecture and model selection
+Question 03
+How would you select and implement LLMs for an enterprise Agentic RCA platform?
+Scenario:
+The platform needs different capabilities:
+•	Understanding complex investigation instructions.
+•	Reasoning across logs, traces and metrics.
+•	Summarizing long investigation histories.
+•	Generating structured RCA outputs.
+•	Selecting appropriate tools.
+•	Producing safe remediation recommendations.
+Answer:
+1.	What is the Transformer architecture, and how does self-attention work?
+2.	Encoder-only vs decoder-only vs encoder-decoder models: what are their differences?
+3.	What happens internally when an LLM receives an input prompt?
+4.	How do context windows and tokenization affect investigation design?
+5.	How would you select between proprietary and open-source models?
+6.	How do temperature, top-p and max tokens affect model output?
+7.	How would you implement structured JSON output using an LLM?
+8.	When would you use a smaller model instead of a more powerful model?
+9.	How would you handle model upgrades and version compatibility?
+10.	How would you design model routing across different investigation tasks?
+Architect-level challenge: Design a model-serving architecture that balances reasoning quality, latency, reliability and inference cost.
+
+Dimension 4: Embeddings and RAG architecture
+Question 04
+How would you design an enterprise knowledge retrieval architecture for an AgentOps platform?
+Scenario:
+The platform has access to:
+•	2 million historical incidents.
+•	100,000 runbooks.
+•	50,000 architecture documents.
+•	Service dependency documentation.
+•	Operational troubleshooting guides.
+•	Previous RCA and remediation reports.
+An investigation agent needs to retrieve relevant knowledge based on the current incident.
+For example:
+•	Historical incident: "Container terminated due to memory exhaustion."
+•	Current incident: "Kubernetes pod repeatedly restarting."
+Answer:
+1.	What are embeddings, and how are they generated?
+2.	How would you design chunking for runbooks, RCA reports and architecture documents?
+3.	How would you select and evaluate embedding models?
+4.	What do vector dimensions mean?
+5.	How would you select a vector database and indexing algorithm?
+6.	Dense retrieval vs BM25 vs hybrid retrieval?
+7.	How would you use metadata filtering for service, environment and incident type?
+8.	What is reranking, and when would you use it?
+9.	How would you handle outdated runbooks and historical knowledge?
+10.	How would you evaluate retrieval quality and citation accuracy?
+Architect-level challenge: Design a RAG system that retrieves relevant historical evidence and runbooks while supporting continuous updates, low latency and secure access.
+Dimension 5: Agent architecture and design patterns
+Question 05
+How would you design multiple specialized AI agents for an enterprise investigation platform?
+Scenario:
+The system needs to perform multiple tasks:
+•	Collect investigation evidence.
+•	Analyze telemetry.
+•	Identify probable root causes.
+•	Retrieve relevant knowledge.
+•	Recommend remediation.
+•	Validate the final RCA.
+You are considering specialized agents rather than one large agent doing everything.
+Answer:
+1.	What is an AI agent, and how does it differ from a traditional LLM application?
+2.	What are the main components of an agent architecture?
+3.	Single-agent vs multi-agent architecture: how would you decide?
+4.	How would you define agent responsibilities and boundaries?
+5.	How would you design agent inputs and outputs?
+6.	How would you implement tool calling?
+7.	How would you manage shared state and agent memory?
+8.	How would you prevent agents from duplicating work or contradicting each other?
+9.	How would you handle agent failures and invalid outputs?
+10.	How would you evaluate individual agents independently?
+Architect-level challenge: Design a multi-agent system with clear responsibilities, structured contracts, controlled reasoning and measurable outcomes.
+
+Dimension 6: Agent orchestration and workflow management
+Question 06
+How would you orchestrate multi-agent investigations reliably using a framework such as LangGraph?
+Scenario:
+An investigation follows a sequence:
+1.	Receive incident.
+2.	Collect relevant telemetry.
+3.	Investigate possible causes.
+4.	Retrieve supporting knowledge.
+5.	Generate RCA.
+6.	Recommend mitigation.
+7.	Wait for human approval if execution is requested.
+8.	Execute the approved action.
+9.	Validate the outcome.
+Some steps can run in parallel. Others depend on previous results. Some may need retries or human intervention.
+Answer:
+1.	What is agent orchestration?
+2.	How would you model an investigation as a state graph?
+3.	Sequential vs parallel execution: how would you decide?
+4.	How would you manage state transitions?
+5.	How would you implement conditional routing?
+6.	How would you handle retries and timeouts?
+7.	What is checkpointing, and why is it important?
+8.	How would you implement human-in-the-loop approval?
+9.	How would you resume a failed investigation without repeating completed work?
+10.	How would you manage concurrent investigations and prevent state conflicts?
+Architect-level challenge: Design a fault-tolerant orchestration engine that supports durable execution, recovery, parallel agents and human approval.
+
+Dimension 7: Tool integration, function calling and MCP
+Question 07
+How would you securely expose enterprise operational tools to AI agents?
+Scenario:
+The agents need to interact with:
+•	Dynatrace APIs.
+•	Kubernetes APIs.
+•	ServiceNow.
+•	Log search services.
+•	Cloud infrastructure APIs.
+•	Internal runbook systems.
+The agents must retrieve information and, in approved situations, perform operational actions.
+Answer:
+1.	What is function calling, and how does it work?
+2.	How does an LLM decide when to call a tool?
+3.	What is the difference between an API integration and an MCP server?
+4.	How would you design a reusable tool abstraction layer?
+5.	How would you validate tool input and output schemas?
+6.	How would you manage authentication and credentials?
+7.	How would you distinguish read-only tools from action tools?
+8.	How would you implement approval and authorization before executing tools?
+9.	How would you handle tool timeouts, rate limits and partial failures?
+10.	How would you audit tool invocations and their outcomes?
+Architect-level challenge: Design a secure tool execution layer that prevents unauthorized actions, validates every request and supports reliable integration with multiple enterprise systems.
+
+Dimension 8: Backend engineering and distributed systems
+Question 08
+How would you design the backend and distributed execution architecture for concurrent investigations?
+Scenario:
+Your platform has separate processes:
+•	FastAPI application.
+•	Event ingestion consumer.
+•	Investigation orchestrator.
+•	Agent workers.
+•	Remediation execution workers.
+•	PostgreSQL database.
+The system needs to process many investigations concurrently without exhausting database connections or worker memory.
+Answer:
+1.	How would you separate API, ingestion and worker responsibilities?
+2.	Modular monolith vs microservices: how would you choose?
+3.	How would you design asynchronous processing using Python?
+4.	How would you implement a PostgreSQL-backed job queue?
+5.	How would you handle transaction boundaries and concurrent job claiming?
+6.	What is the purpose of FOR UPDATE SKIP LOCKED?
+7.	How would you implement leases, heartbeats and worker recovery?
+8.	How would you ensure idempotency across retries?
+9.	How would you manage database connections and memory across processes?
+10.	How would you horizontally scale workers without creating duplicate investigations?
+Architect-level challenge: Design a production backend that provides durable job processing, fault recovery, isolation and predictable resource utilization.
+
+Dimension 9: AI evaluation, observability and reliability
+Question 09
+How would you prove that your Agentic RCA platform produces reliable and useful investigation outcomes?
+Scenario:
+The platform is deployed. Operations teams report:
+•	Incorrect root causes.
+•	Unsupported recommendations.
+•	Agents calling irrelevant tools.
+•	Repeated investigation steps.
+•	Failed or incomplete workflows.
+•	Inconsistent answers for similar incidents.
+You need to identify whether the problem is in context preparation, model reasoning, retrieval, orchestration or tool execution.
+Answer:
+1.	How would you build a golden dataset of historical incidents?
+2.	How would you evaluate root-cause accuracy?
+3.	How would you measure evidence relevance and completeness?
+4.	How would you evaluate agent tool selection and tool-call accuracy?
+5.	How would you measure recommendation correctness and safety?
+6.	What are hallucination, faithfulness and groundedness in Agentic AI?
+7.	How would you evaluate multi-agent workflows?
+8.	What is LLM-as-a-judge, and what are its limitations?
+9.	How would you trace an investigation across agents, LLM calls and tools?
+10.	How would you detect quality degradation after a model or prompt upgrade?
+Architect-level challenge: Design an evaluation and observability framework that measures both individual agent performance and end-to-end investigation quality.
+
+Dimension 10: Production deployment, security, scalability and cost
+Question 10
+How would you deploy and scale the AgentOps platform for enterprise production workloads?
+Scenario:
+The platform is now processing hundreds of concurrent investigations. It is experiencing:
+•	LLM API rate limits.
+•	High token consumption.
+•	Worker CPU and memory spikes.
+•	PostgreSQL connection saturation.
+•	Long-running investigations.
+•	Kubernetes pod restarts.
+•	Failures in external operational tools.
+The system must remain reliable and secure.
+Answer:
+1.	How would you design deployment boundaries for APIs, consumers and workers?
+2.	How would you choose Kubernetes resource requests and limits?
+3.	How would you implement horizontal scaling for agent workers?
+4.	How would you manage LLM rate limits and provider failures?
+5.	How would you implement caching and control token consumption?
+6.	How would you secure prompts, telemetry, credentials and tool execution?
+7.	How would you implement tenant isolation and RBAC?
+8.	How would you manage secrets, audit trails and sensitive operational data?
+9.	How would you estimate infrastructure, database and LLM costs?
+10.	How would you monitor P95/P99 latency, availability, CPU, memory and investigation success rates?
+Architect-level challenge: Propose a production deployment and capacity architecture that balances availability, investigation quality, security, latency and operating cost.
+
+Dimension	Core competency being tested
+1	Data engineering
+2	Context engineering
+3	LLM fundamentals and architecture
+4	Embeddings and RAG
+5	Agent design
+6	Workflow orchestration
+7	Tool integration and MCP
+8	Backend and distributed systems
+9	AI evaluation and observability
+10	Enterprise production architecture
+
+	
+
+

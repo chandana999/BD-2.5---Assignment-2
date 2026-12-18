@@ -1,0 +1,338 @@
+Dimension 1: Telemetry ingestion and data processing
+Question 01 – Subquestion 1 of 10
+How would you integrate multiple telemetry sources into an AgentOps platform?
+1. Understand the problem first
+Our AgentOps platform receives operational information from several independent systems.
+Source	Data received	Integration mechanism
+Dynatrace	Alerts, metrics, events	REST APIs, webhooks
+New Relic	Alerts, metrics, events	APIs, webhooks
+OpenTelemetry	Traces, spans, metrics, logs	OTLP
+ELK / Splunk	Application and infrastructure logs	APIs, streaming
+Kubernetes	Pod, node and deployment events	Kubernetes API, watches
+ServiceNow	Incidents, changes, updates	REST APIs, webhooks
+The architectural problem:
+Every source has its own:
+•	Data format.
+•	Authentication mechanism.
+•	API limitations.
+•	Event delivery mechanism.
+•	Retry behaviour.
+•	Naming conventions.
+•	Data volume.
+We cannot make our RCA agents understand every vendor's individual data format.
+We need a common ingestion architecture.
+2. Recommended architecture: Source adapter pattern
+I would introduce a separate integration adapter for each telemetry source.
+AgentOps telemetry integration architecture
+Dynatrace
+Alerts / Metrics
+OpenTelemetry
+Traces / Logs
+Splunk / ELK
+Application logs
+Kubernetes
+Cluster events
+ServiceNow
+Incident / Change records
+Source-specific adapters
+Authentication · API calls · Webhooks · Parsing · Validation
+Canonical telemetry schema
+Common event contract across all sources
+Event ingestion / message queue
+Buffering · Durability · Decoupling
+Context preparation and investigation orchestration
+The key architectural decision is that source-specific integrations are separated from the investigation logic.
+If we replace Dynatrace with another monitoring platform, the RCA agent should not need to change.
+3. What does an adapter actually do?
+Consider Dynatrace.
+Its adapter would:
+1.	Authenticate with Dynatrace.
+2.	Receive an alert through a webhook or retrieve it through an API.
+3.	Parse the vendor-specific payload.
+4.	Validate mandatory fields.
+5.	Map the alert into our canonical schema.
+6.	Attach source metadata and correlation identifiers.
+7.	Publish the normalized event to the ingestion layer.
+OpenTelemetry would have a different adapter because its integration is based on telemetry protocols and signals rather than a vendor alert API.
+4. Design a common telemetry contract
+For example, we can define a common event envelope.
+
+{
+  "event_id": "evt-10001",
+  "source": "dynatrace",
+  "event_type": "alert",
+  "event_timestamp": "2026-12-18T08:30:00Z",
+  "received_timestamp": "2026-12-18T08:30:03Z",
+  "environment": "production",
+  "service": {
+    "name": "payment-service",
+    "namespace": "payments"
+  },
+  "resource": {
+    "cluster": "prod-aks-01",
+    "pod": "payment-api-xyz"
+  },
+  "correlation": {
+    "incident_id": "INC-1001",
+    "trace_id": null
+  },
+  "payload": {
+    "alert_name": "High memory utilization",
+    "severity": "critical",
+    "description": "Memory utilization exceeded threshold"
+  },
+  "schema_version": "1.0"
+}
+Notice something important:
+•	source tells us where the event originated.
+•	event_type identifies what kind of event it is.
+•	event_timestamp tells us when it happened.
+•	received_timestamp tells us when our system received it.
+•	correlation helps associate it with other operational information.
+•	payload retains the source-specific information.
+The canonical envelope should not destroy useful source information. Keep the original payload or a durable reference to it for investigation and audit.
+Also, traces, logs and metrics have different structures. A common envelope is useful for routing and metadata, but we should retain signal-specific schemas rather than
+
+How would you handle a source generating 10 times more events than the others?
+This tests your understanding of throughput, isolation, backpressure and queue architecture.
+Example
+Assume the following incoming events per minute:
+Source	Events/minute
+Dynatrace	10,000
+OpenTelemetry	100,000
+ServiceNow	2,000
+Kubernetes	5,000
+OpenTelemetry is producing substantially more data.
+If all events go through one unbounded processing queue, high-volume telemetry can delay incident events and other sources.
+Recommended architecture
+Use separate ingestion pipelines or logical queues.
+OTel Collector ─────> Telemetry Queue ─────> Telemetry Workers
+
+Dynatrace ──────────> Alert Queue ─────────> Alert Workers
+
+ServiceNow ────────> Incident Queue ───────> Incident Workers
+This provides workload isolation.
+What mechanisms would you introduce?
+1. Independent concurrency limits
+Give high-volume telemetry its own worker capacity.
+2. Backpressure
+When downstream processing cannot keep up, producers must slow down, buffer or reject according to an explicit policy.
+3. Batching
+Process telemetry in batches to reduce per-event overhead.
+4. Filtering and aggregation
+Not every metric sample or repetitive log entry needs to become an independent investigation event.
+For example, aggregate repeated memory alerts over a time window rather than triggering hundreds of investigations.
+5. Priority handling
+An actionable critical alert may need faster processing than routine diagnostic telemetry.
+6. Queue monitoring
+Monitor queue depth, oldest-message age, event throughput and consumer lag.
+Important architectural distinction
+Do not discard raw telemetry just because the system is under pressure.
+Use controlled sampling or aggregation for appropriate high-volume signals, while preserving critical events and maintaining a clear retention policy.
+Interview answer:
+"I would isolate high-volume sources using separate queues or workload partitions, configure independent consumer concurrency and introduce backpressure. I would also aggregate repetitive telemetry before creating investigation workloads. This prevents one source from consuming the entire processing capacity."
+
+
+
+6. How would you preserve the original vendor payload while normalizing it?
+This is an important data engineering and auditability question.
+The problem
+Dynatrace may send:
+{
+  "eventType": "CUSTOM_ALERT",
+  "problemId": "P-123",
+  "severityLevel": "SEVERE",
+  "entityName": "payment-service"
+}
+Our canonical representation may look like:
+{
+  "event_type": "alert",
+  "event_id": "P-123",
+  "severity": "critical",
+  "service_name": "payment-service"
+}
+Notice that normalization changes field names and possibly semantics.
+If we discard the original payload, we may lose information required for debugging or future processing.
+Recommended design
+Store both the normalized representation and the original source payload, or retain a durable reference to the original.
+{
+  "schema_version": "1.0",
+  "source": "dynatrace",
+  "event_id": "P-123",
+  "normalized": {
+    "event_type": "alert",
+    "severity": "critical",
+    "service_name": "payment-service"
+  },
+  "raw_payload": {
+    "eventType": "CUSTOM_ALERT",
+    "problemId": "P-123",
+    "severityLevel": "SEVERE",
+    "entityName": "payment-service"
+  }
+}
+Should we store raw payloads in PostgreSQL?
+Not necessarily.
+For large telemetry payloads, I would consider:
+•	Object storage for raw payloads.
+•	PostgreSQL for investigation metadata and references.
+•	A message queue for event transport.
+•	Specialized telemetry storage for high-volume logs, metrics and traces.
+For example:
+Raw telemetry
+     |
+     v
+Object storage
+     |
+     v
+PostgreSQL metadata
+     |
+     v
+Raw payload reference
+What must we consider?
+•	Sensitive data masking.
+•	Retention and deletion policies.
+•	Encryption at rest and in transit.
+•	Payload size.
+•	Access permissions.
+•	Data lineage.
+Interview answer:
+"I would preserve the original payload for auditability, debugging and future reprocessing. I would separate raw storage from normalized operational metadata when payload volumes are large, and maintain a stable reference between them."
+
+7. How would you prevent one failing integration from affecting all other sources?
+This tests resilience and fault isolation.
+Example
+Suppose:
+•	Dynatrace API is healthy.
+•	OpenTelemetry collector is healthy.
+•	ServiceNow API is unavailable.
+Should ServiceNow's failure stop all telemetry ingestion?
+Absolutely not.
+Recommended architecture: Bulkhead isolation
+Independent integration boundaries
+Healthy
+Dynatrace
+Own retry and processing capacity
+Healthy
+OpenTelemetry
+Independent collector and buffers
+Unavailable
+ServiceNow
+Circuit breaker · Retry · Persistent recovery queue
+One integration's failure must not consume the resources or block the progress of another.
+Resilience mechanisms
+Mechanism	Purpose
+Circuit breaker	Stop repeatedly calling an unhealthy dependency
+Retry with exponential backoff	Recover from temporary failures
+Dead-letter queue	Isolate messages that cannot be processed
+Separate worker pools	Prevent resource starvation
+Timeouts	Prevent indefinitely blocked requests
+Rate limiting	Protect external APIs
+Health checks	Detect integration failures
+Persistent buffering	Avoid losing events during outages
+Understand the circuit breaker
+A circuit breaker generally has three states:
+1.	Closed: Requests are allowed.
+2.	Open: Requests are temporarily blocked after repeated failures.
+3.	Half-open: A limited number of test requests are allowed to check recovery.
+For example, if ServiceNow repeatedly times out, we temporarily stop sending requests to it rather than allowing every worker to become blocked.
+However, circuit breakers alone do not guarantee data durability. We also need persistent buffering and a replay mechanism.
+Important design consideration
+Retries must be idempotent.
+If ServiceNow becomes available after an outage, replaying previously failed events must not create duplicate incidents or duplicate updates.
+Interview answer:
+"I would isolate integrations using separate processing boundaries, resource limits and retry policies. I would implement circuit breakers for unhealthy dependencies, persistent buffering for recovery, and idempotent processing to prevent duplicate events. A failure in one external system should degrade only its own integration."
+
+
+Dimension 1 – Subquestion 1: Multiple telemetry source integration
+#	Interview question	Reasoning – what the interviewer is testing	Architect-level answer
+1	Why use the adapter pattern instead of one large ingestion service?	Loose coupling, extensibility and maintainability.	Create source-specific adapters for Dynatrace, OTel, Splunk, Kubernetes and ServiceNow. Each handles authentication, extraction, parsing and validation, then maps data into a common contract. RCA agents consume the common contract, not vendor formats.
+2	Why use OpenTelemetry when Dynatrace and New Relic already provide APIs?	Understanding standards versus vendor-specific integrations.	Use OpenTelemetry for standardized telemetry collection and transport. Retain vendor APIs for proprietary alerts, topology and platform-specific enrichment. OTel complements rather than replaces vendor APIs.
+3	Would you deploy all adapters in one process or independently?	Deployment boundaries, scaling and operational complexity.	Start with modular adapters that can share a deployment. Independently deploy high-volume or critical integrations when they need separate scaling, resource allocation or failure isolation.
+4	How would you handle a source generating 10 times more events than others?	Throughput, backpressure and workload isolation.	Use separate queues or workload partitions, independent worker concurrency, batching, controlled sampling and aggregation. Prioritize actionable alerts and monitor queue depth, throughput and consumer lag.
+5	How would you evolve the canonical event schema without breaking existing agents?	API contract design and backward compatibility.	Version the schema, prefer additive optional fields, maintain compatibility tests and migrate consumers gradually. Use explicit transformations for breaking changes.
+6	How would you preserve the original vendor payload while normalizing it?	Auditability, data lineage and reprocessing.	Store normalized data alongside the raw payload or a durable object-storage reference. Keep source identifiers and payload references. Apply encryption, masking, access controls and retention policies.
+7	How would you prevent one failing integration from affecting all other sources?	Resilience, fault isolation and recovery.	Use bulkhead isolation, separate worker pools, timeouts, circuit breakers, exponential backoff, persistent buffering and dead-letter queues. Ensure retries are idempotent to prevent duplicate processing.
+
+
+
+			
+4. How would you handle a source generating 10 times more events?
+Objective: Prevent high-volume telemetry from overwhelming the ingestion and investigation systems.
+Incoming events
+OTel: 100,000/min
+Dynatrace: 10,000/min
+ServiceNow: 2,000/min
+OTel queue
+High-volume partition
+Alert queue
+Critical alerts
+Incident queue
+ServiceNow events
+Independent workers
+Configurable concurrency
+Controlled downstream processing
+Implementation steps
+Step	What to implement	How
+1	Separate queues	OTel queue, alert queue, incident queue
+2	Configure worker concurrency	OTel: 10 workers; alerts: 5 workers (illustrative)
+3	Batch processing	Process multiple telemetry records per batch
+4	Aggregation	Group repetitive events by service and time window
+5	Backpressure	Pause, slow or buffer producers when queues approach capacity
+6	Priority	Process critical alerts ahead of routine diagnostic events
+7	Monitoring	Track queue depth, oldest-message age and consumer lag
+
+
+		
+ 
+
+Architect decision: Scale consumers independently. Do not let high-volume telemetry consume all available processing capacity.
+
+5. How would you evolve the canonical event schema without breaking existing agents?
+Objective: Introduce new fields without breaking existing consumers.
+Example:
+Version 1:
+{
+  "event_id": "evt-101",
+  "source": "dynatrace",
+  "event_type": "alert",
+  "severity": "critical"
+}
+Later, we need to introduce region and tenant_id.
+Version 2:
+{
+  "schema_version": "2.0",
+  "event_id": "evt-101",
+  "source": "dynatrace",
+  "event_type": "alert",
+  "severity": "critical",
+  "region": "apac",
+  "tenant_id": "tenant-01"
+}
+Implementation flow
+Existing schema V1
+Add optional fields and define V2
+Schema validation and compatibility tests
+Update consumers to support V1 and V2
+Gradually migrate producers to V2
+Implementation steps
+Step	What to implement	Example
+1	Version field in schema	schema_version
+2	Pydantic validation model	TelemetryEventV1, TelemetryEventV2
+3	Optional fields for additive changes	region: str \| None
+4	Compatibility tests	V1 payload must still work
+5	Consumer compatibility	Agents support both versions
+6	Migration strategy	Gradually move producers to V2
+7	Deprecation policy	Retire V1 after consumer migration
+Example:
+from pydantic import BaseModelclass TelemetryEventV2(BaseModel):    schema_version: str = "2.0"    event_id: str    source: str    event_type: str    severity: str    region: str | None = None    tenant_id: str | None = None
+Architect decision: Prefer backward-compatible, additive changes. For breaking changes, use explicit versioned models and transformations rather than silently changing existing field meanings.
+
+ 
+Architect decision: Do not store every large raw telemetry payload directly in PostgreSQL. Store it in suitable object storage and maintain a durable reference in the operational database. For smaller payloads, database JSONB may be appropriate.
+
+ 
+
+ 
+
+
